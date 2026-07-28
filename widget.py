@@ -58,8 +58,24 @@ class Api:
         return tasks_store.load()
 
     def delete_task(self, task_id):
-        tasks_store.delete_task(task_id)
-        return tasks_store.load()
+        data = tasks_store.load() or {"projects": []}
+        for project in data.get("projects", []):
+            for index, task in enumerate(project.get("tasks", [])):
+                if task.get("id") != task_id or task.get("status") != "done":
+                    continue
+                if tasks_store.delete_task(task_id):
+                    return {
+                        "ok": True,
+                        "project_key": project["key"],
+                        "task": task,
+                        "index": index,
+                        "data": tasks_store.load(),
+                    }
+        return {"ok": False, "data": tasks_store.load()}
+
+    def restore_task(self, project_key, task, index=None):
+        restored = tasks_store.restore_task(project_key, task, index)
+        return {"ok": restored, "data": tasks_store.load()}
 
     def close_window(self):
         if self.window is not None:

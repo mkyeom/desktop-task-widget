@@ -245,15 +245,31 @@ async function removeTask(taskId, title) {
   if (!window.confirm(`완료한 작업을 삭제할까요?\n${title}`)) return;
   if (!hasBridge()) {
     for (const project of MOCK.projects) {
-      project.tasks = project.tasks.filter((task) => task.id !== taskId);
+      const index = project.tasks.findIndex((task) => task.id === taskId);
+      if (index < 0) continue;
+      const [deleted] = project.tasks.splice(index, 1);
+      render(MOCK);
+      showToast("완료한 작업을 삭제했습니다.", false, async () => {
+        project.tasks.splice(index, 0, deleted);
+        render(MOCK);
+        showToast("삭제를 취소했습니다.");
+      });
+      return;
     }
-    render(MOCK);
-    showToast("완료한 작업을 삭제했습니다.");
     return;
   }
   try {
-    render(await window.pywebview.api.delete_task(taskId));
-    showToast("완료한 작업을 삭제했습니다.");
+    const result = await window.pywebview.api.delete_task(taskId);
+    if (!result.ok) throw new Error("delete rejected");
+    render(result.data);
+    showToast("완료한 작업을 삭제했습니다.", false, async () => {
+      const restored = await window.pywebview.api.restore_task(
+        result.project_key, result.task, result.index
+      );
+      if (!restored.ok) throw new Error("restore rejected");
+      render(restored.data);
+      showToast("삭제를 취소했습니다.");
+    });
   } catch (error) {
     showToast("삭제하지 못했습니다. 다시 시도해 주세요.", true);
   }
@@ -344,12 +360,26 @@ function updatePreview() {
   preview.textContent = prefix && title ? `표시: ${prefix}_${title}` : "";
 }
 
-function showToast(message, isError = false) {
+function showToast(message, isError = false, undoAction = null) {
   const toast = document.getElementById("toast");
   clearTimeout(toastTimer);
   toast.textContent = message;
+  if (undoAction) {
+    const undo = document.createElement("button");
+    undo.type = "button";
+    undo.textContent = "실행 취소";
+    undo.addEventListener("click", async () => {
+      clearTimeout(toastTimer);
+      try {
+        await undoAction();
+      } catch (error) {
+        showToast("삭제를 취소하지 못했습니다.", true);
+      }
+    });
+    toast.appendChild(undo);
+  }
   toast.className = isError ? "show error" : "show";
-  toastTimer = setTimeout(() => { toast.className = ""; }, 2400);
+  toastTimer = setTimeout(() => { toast.className = ""; }, undoAction ? 6000 : 2400);
 }
 
 

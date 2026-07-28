@@ -145,6 +145,30 @@ def delete_task(task_id, path=TASKS_PATH):
     return False
 
 
+def restore_task(project_key, task, index=None, path=TASKS_PATH):
+    """삭제 직후 작업을 원래 프로젝트에 복원한다."""
+    if not isinstance(task, dict) or not task.get("id") or not task.get("title"):
+        raise ValueError("복원할 작업 데이터가 올바르지 않습니다.")
+
+    data = load(path)
+    if data is None:
+        return False
+    project = next(
+        (item for item in data.get("projects", []) if item.get("key") == project_key),
+        None,
+    )
+    if project is None:
+        return False
+    tasks = project.setdefault("tasks", [])
+    if any(item.get("id") == task["id"] for item in tasks):
+        return False
+
+    position = len(tasks) if index is None else max(0, min(int(index), len(tasks)))
+    tasks.insert(position, task)
+    save(data, path)
+    return True
+
+
 def _next_seq(tasks, key):
     prefix = key.lower() + "-"
     seqs = [int(t["id"][len(prefix):]) for t in tasks

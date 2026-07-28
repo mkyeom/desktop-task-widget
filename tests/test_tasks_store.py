@@ -1,4 +1,4 @@
-import os
+﻿import os
 import sys
 
 import pytest
@@ -118,6 +118,32 @@ def test_delete_only_completed_task(tmp_path):
     adapt = next(project for project in data["projects"]
                  if project["key"] == "Adapt")
     assert adapt["tasks"] == []
+
+
+def test_restore_deleted_task_at_original_position(tmp_path):
+    p = str(tmp_path / "tasks.json")
+    data = make_data()
+    data["projects"][0]["tasks"][0]["status"] = "done"
+    tasks_store.save(data, p)
+
+    deleted = data["projects"][0]["tasks"][0].copy()
+    assert tasks_store.delete_task("bmw-001", p) is True
+    assert tasks_store.restore_task("BMW", deleted, 0, p) is True
+
+    restored = tasks_store.load(p)["projects"][0]["tasks"]
+    assert [task["id"] for task in restored] == ["bmw-001", "bmw-002"]
+    assert tasks_store.restore_task("BMW", deleted, 0, p) is False
+
+
+def test_restore_rejects_invalid_or_missing_project(tmp_path):
+    p = str(tmp_path / "tasks.json")
+    tasks_store.save(make_data(), p)
+
+    with pytest.raises(ValueError):
+        tasks_store.restore_task("BMW", {"id": "broken"}, path=p)
+    assert tasks_store.restore_task(
+        "Missing", {"id": "x-001", "title": "복원"}, path=p
+    ) is False
 
 
 def test_merge_preserves_existing_and_adds_new(tmp_path):

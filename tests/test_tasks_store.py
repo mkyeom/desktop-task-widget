@@ -1,5 +1,6 @@
 ﻿import os
 import sys
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -49,6 +50,38 @@ def test_save_load_roundtrip_updates_timestamp(tmp_path):
     assert loaded["projects"] == data["projects"]
     assert loaded["updated_at"] != "2026-07-28T09:00:00+09:00"
     assert loaded["updated_at"].endswith("+09:00")
+
+
+def test_visible_for_widget_hides_completed_after_one_day():
+    now = datetime.fromisoformat("2026-07-28T21:00:00+09:00")
+    data = make_data()
+    data["projects"][1]["tasks"].extend([
+        {
+            "id": "adapt-002", "title": "최근 완료", "detail": None,
+            "status": "done", "done_at": (now - timedelta(hours=23)).isoformat(),
+        },
+        {
+            "id": "adapt-003", "title": "오래된 완료", "detail": None,
+            "status": "done", "done_at": (now - timedelta(hours=25)).isoformat(),
+        },
+    ])
+
+    visible = tasks_store.visible_for_widget(data, now=now)
+    adapt_ids = [task["id"] for task in visible["projects"][1]["tasks"]]
+
+    assert "adapt-002" in adapt_ids
+    assert "adapt-003" not in adapt_ids
+    assert len(data["projects"][1]["tasks"]) == 3
+
+
+def test_visible_for_widget_keeps_active_and_unparseable_completion():
+    data = make_data()
+    data["projects"][1]["tasks"][0]["done_at"] = "invalid"
+
+    visible = tasks_store.visible_for_widget(data)
+
+    assert visible["projects"][0]["tasks"] == data["projects"][0]["tasks"]
+    assert visible["projects"][1]["tasks"][0]["id"] == "adapt-001"
 
 
 def test_toggle_marks_done_and_back(tmp_path):

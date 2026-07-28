@@ -1,4 +1,5 @@
 ﻿"""tasks.json 단일 데이터 계층 — 모든 모듈은 이 모듈을 통해서만 접근한다."""
+import copy
 import json
 import os
 import tempfile
@@ -34,6 +35,33 @@ def load(path=TASKS_PATH):
             return json.load(f)
     except (FileNotFoundError, json.JSONDecodeError):
         return None
+
+
+def visible_for_widget(data, now=None):
+    """완료 후 24시간이 지난 작업을 화면용 복사본에서 숨긴다."""
+    if data is None:
+        return None
+    now = now or datetime.now(KST)
+    cutoff = now - timedelta(days=1)
+    visible = copy.deepcopy(data)
+
+    for project in visible.get("projects", []):
+        recent_tasks = []
+        for task in project.get("tasks", []):
+            if task.get("status") != "done":
+                recent_tasks.append(task)
+                continue
+            done_at = task.get("done_at")
+            try:
+                completed_at = datetime.fromisoformat(done_at) if done_at else None
+                if completed_at and completed_at.tzinfo is None:
+                    completed_at = completed_at.replace(tzinfo=KST)
+            except (TypeError, ValueError):
+                completed_at = None
+            if completed_at is None or completed_at > cutoff:
+                recent_tasks.append(task)
+        project["tasks"] = recent_tasks
+    return visible
 
 
 def save(data, path=TASKS_PATH):

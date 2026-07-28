@@ -71,7 +71,7 @@ function render(data) {
   const tasks = data.projects.flatMap((project) => project.tasks || []);
   const activeCount = tasks.filter((task) => task.status !== "done").length;
   const doneCount = tasks.length - activeCount;
-  summary.textContent = `진행 ${activeCount} · 완료 ${doneCount}`;
+  summary.textContent = `진행 ${activeCount} · 최근 완료 ${doneCount}`;
   document.getElementById("active-count").textContent = activeCount;
   document.getElementById("done-count").textContent = doneCount;
   updated.textContent = formatUpdated(data.updated_at);
@@ -115,7 +115,7 @@ function emptyState(filter = "active", searching = false) {
     return '<div class="empty-card"><strong>검색 결과가 없습니다.</strong><span>다른 업무명이나 상세 내용으로 찾아보세요.</span></div>';
   }
   if (filter === "done") {
-    return '<div class="empty-card"><strong>완료한 작업이 없습니다.</strong><span>작업을 끝내면 이곳에서 확인하고 삭제할 수 있습니다.</span></div>';
+    return '<div class="empty-card"><strong>최근 완료한 작업이 없습니다.</strong><span>완료한 작업은 24시간 동안 이곳에 표시됩니다.</span></div>';
   }
   return '<div class="empty-card"><strong>진행할 작업이 없습니다.</strong><span>새 작업을 추가해 오늘 할 일을 정리하세요.</span></div>';
 }
@@ -194,8 +194,10 @@ function taskRow(task, projectKey) {
 async function toggle(taskId, checked) {
   if (!hasBridge()) {
     for (const project of MOCK.projects) {
-      for (const task of visibleTasks) {
-        if (task.id === taskId) task.status = checked ? "done" : "todo";
+      for (const task of project.tasks) {
+        if (task.id !== taskId) continue;
+        task.status = checked ? "done" : "todo";
+        task.done_at = checked ? new Date().toISOString() : null;
       }
     }
     render(MOCK);

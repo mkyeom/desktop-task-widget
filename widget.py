@@ -42,20 +42,23 @@ class Api:
     def __init__(self):
         self.window = None
 
+    def _get_tasks(self):
+        return tasks_store.visible_for_widget(tasks_store.load())
+
     def get_tasks(self):
-        return tasks_store.load()
+        return self._get_tasks()
 
     def toggle_task(self, task_id):
         tasks_store.toggle(task_id)
-        return tasks_store.load()
+        return self._get_tasks()
 
     def add_task(self, project_key, prefix, title, detail=None):
         tasks_store.add_task(project_key, title, detail, prefix=prefix)
-        return tasks_store.load()
+        return self._get_tasks()
 
     def update_task(self, task_id, prefix, title, detail=None):
         tasks_store.update_task(task_id, prefix, title, detail)
-        return tasks_store.load()
+        return self._get_tasks()
 
     def delete_task(self, task_id):
         data = tasks_store.load() or {"projects": []}
@@ -69,13 +72,13 @@ class Api:
                         "project_key": project["key"],
                         "task": task,
                         "index": index,
-                        "data": tasks_store.load(),
+                        "data": self._get_tasks(),
                     }
-        return {"ok": False, "data": tasks_store.load()}
+        return {"ok": False, "data": self._get_tasks()}
 
     def restore_task(self, project_key, task, index=None):
         restored = tasks_store.restore_task(project_key, task, index)
-        return {"ok": restored, "data": tasks_store.load()}
+        return {"ok": restored, "data": self._get_tasks()}
 
     def close_window(self):
         if self.window is not None:

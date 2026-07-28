@@ -19,6 +19,7 @@ const MOCK = {
 let latestData = null;
 let editingTaskId = null;
 let toastTimer = null;
+let currentFilter = "active";
 
 function hasBridge() {
   return window.pywebview && window.pywebview.api;
@@ -52,11 +53,16 @@ function render(data) {
   const activeCount = tasks.filter((task) => task.status !== "done").length;
   const doneCount = tasks.length - activeCount;
   summary.textContent = `진행 ${activeCount} · 완료 ${doneCount}`;
+  document.getElementById("active-count").textContent = activeCount;
+  document.getElementById("done-count").textContent = doneCount;
   updated.textContent = formatUpdated(data.updated_at);
   updated.title = data.updated_at ? `마지막 변경 ${data.updated_at}` : "";
 
   for (const project of data.projects) {
-    if (!Array.isArray(project.tasks) || project.tasks.length === 0) continue;
+    const visibleTasks = (project.tasks || []).filter((task) =>
+      currentFilter === "done" ? task.status === "done" : task.status !== "done"
+    );
+    if (visibleTasks.length === 0) continue;
     const section = document.createElement("section");
     section.className = "project";
     const header = document.createElement("div");
@@ -64,22 +70,25 @@ function render(data) {
     const projectName = document.createElement("span");
     projectName.textContent = project.key.toUpperCase();
     const projectCount = document.createElement("span");
-    const openCount = project.tasks.filter((task) => task.status !== "done").length;
+    const openCount = visibleTasks.length;
     projectCount.className = "project-count";
     projectCount.textContent = `${openCount}`;
     header.append(projectName, projectCount);
     section.appendChild(header);
-    for (const task of project.tasks) {
+    for (const task of visibleTasks) {
       section.appendChild(taskRow(task, project.key));
     }
     content.appendChild(section);
   }
 
-  if (!content.children.length) content.innerHTML = emptyState();
+  if (!content.children.length) content.innerHTML = emptyState(currentFilter);
 }
 
-function emptyState() {
-  return '<div class="empty-card"><strong>할 일이 없습니다.</strong><span>새 작업을 추가해 오늘 할 일을 정리하세요.</span></div>';
+function emptyState(filter = "active") {
+  if (filter === "done") {
+    return '<div class="empty-card"><strong>완료한 작업이 없습니다.</strong><span>작업을 끝내면 이곳에서 확인하고 삭제할 수 있습니다.</span></div>';
+  }
+  return '<div class="empty-card"><strong>진행할 작업이 없습니다.</strong><span>새 작업을 추가해 오늘 할 일을 정리하세요.</span></div>';
 }
 
 function formatUpdated(value) {
@@ -156,7 +165,7 @@ function taskRow(task, projectKey) {
 async function toggle(taskId, checked) {
   if (!hasBridge()) {
     for (const project of MOCK.projects) {
-      for (const task of project.tasks) {
+      for (const task of visibleTasks) {
         if (task.id === taskId) task.status = checked ? "done" : "todo";
       }
     }
@@ -315,6 +324,18 @@ function showToast(message, isError = false) {
   toastTimer = setTimeout(() => { toast.className = ""; }, 2400);
 }
 
+
+document.getElementById("filters").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-filter]");
+  if (!button) return;
+  currentFilter = button.dataset.filter;
+  for (const item of document.querySelectorAll(".filter")) {
+    const selected = item === button;
+    item.classList.toggle("active", selected);
+    item.setAttribute("aria-pressed", String(selected));
+  }
+  if (latestData) render(latestData);
+});
 document.getElementById("show-add").addEventListener("click", openNewForm);
 document.getElementById("cancel-form").addEventListener("click", closeForm);
 document.getElementById("prefix-input").addEventListener("input", updatePreview);

@@ -1,0 +1,7 @@
+# 개인/업무 데이터 — 로컬 전용
+data/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/

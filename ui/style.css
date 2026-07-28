@@ -1,0 +1,41 @@
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body {
+  height: 100%;
+  font-family: "Malgun Gothic", "Segoe UI", sans-serif;
+  background: rgba(24, 26, 32, 0.92);
+  color: #e8eaf0;
+  font-size: 13px;
+  overflow: hidden;
+}
+#titlebar {
+  display: flex; justify-content: space-between; align-items: baseline;
+  padding: 10px 14px 6px;
+  cursor: move;
+  user-select: none;
+}
+#title { font-weight: 700; font-size: 14px; }
+#updated { font-size: 10px; color: #8b90a0; }
+#content { padding: 0 10px 12px; overflow-y: auto; height: calc(100% - 38px); }
+.project { margin-top: 8px; }
+.project-header {
+  font-size: 11px; font-weight: 700; letter-spacing: 1px;
+  color: #9aa3b8; border-bottom: 1px solid #3a3f4d;
+  padding: 4px 4px 3px; margin-bottom: 4px;
+}
+.task {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 5px 4px; border-radius: 6px; cursor: pointer;
+}
+.task:hover { background: rgba(255, 255, 255, 0.06); }
+.task input[type="checkbox"] { margin-top: 2px; accent-color: #5b8def; }
+.task .text { flex: 1; }
+.task .title-line { line-height: 1.35; }
+.task .detail { font-size: 11px; color: #8b90a0; line-height: 1.3; }
+.task.done .title-line { text-decoration: line-through; color: #6b7080; }
+.task.done .detail { text-decoration: line-through; }
+.badge { font-size: 10px; margin-left: 4px; }
+.empty-card {
+  margin-top: 24px; text-align: center; color: #8b90a0;
+  line-height: 1.7; font-size: 12px;
+}
+.empty-card b { color: #c8cede; }

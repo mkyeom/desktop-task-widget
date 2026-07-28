@@ -1,4 +1,4 @@
-"""tasks.json 단일 데이터 계층 — 이 모듈 외부에서 tasks.json을 직접 만지지 않는다."""
+﻿"""tasks.json 단일 데이터 계층 — 모든 모듈은 이 모듈을 통해서만 접근한다."""
 import json
 import os
 import tempfile
@@ -11,6 +11,21 @@ TASKS_PATH = os.path.join(BASE_DIR, "data", "tasks.json")
 
 def _now_iso():
     return datetime.now(KST).isoformat(timespec="seconds")
+
+
+def _clean_prefix(prefix):
+    return str(prefix or "").strip().strip("_")
+
+
+def _compose_title(prefix, title):
+    prefix = _clean_prefix(prefix)
+    title = str(title or "").strip()
+    if not prefix:
+        return title
+    marker = prefix + "_"
+    if title.casefold().startswith(marker.casefold()):
+        return title
+    return f"{prefix}_{title.lstrip('_')}"
 
 
 def load(path=TASKS_PATH):
@@ -55,6 +70,81 @@ def toggle(task_id, path=TASKS_PATH):
     return None
 
 
+def add_task(project_key, title, detail=None, path=TASKS_PATH, prefix=None):
+    """프로젝트에 새 작업을 추가하고 추가된 작업을 반환한다."""
+    project_key = str(project_key or "").strip()
+    bare_title = str(title or "").strip()
+    prefix = _clean_prefix(prefix)
+    detail = str(detail or "").strip() or None
+    if not project_key or not bare_title:
+        raise ValueError("프로젝트와 작업 제목은 필수입니다.")
+
+    data = load(path) or {"updated_at": _now_iso(), "projects": []}
+    projects = data.setdefault("projects", [])
+    project = next(
+        (item for item in projects
+         if str(item.get("key", "")).casefold() == project_key.casefold()),
+        None,
+    )
+    if project is None:
+        project = {"key": project_key, "tasks": []}
+        projects.append(project)
+
+    tasks = project.setdefault("tasks", [])
+    task = {
+        "id": f"{project['key'].lower()}-{_next_seq(tasks, project['key']):03d}",
+        "prefix": prefix or None,
+        "title": _compose_title(prefix, bare_title),
+        "detail": detail,
+        "status": "todo",
+        "done_at": None,
+    }
+    tasks.append(task)
+    save(data, path)
+    return task
+
+
+def update_task(task_id, prefix, title, detail=None, path=TASKS_PATH):
+    """작업의 prefix, 제목, 상세 내용을 수정한다."""
+    prefix = _clean_prefix(prefix)
+    bare_title = str(title or "").strip()
+    detail = str(detail or "").strip() or None
+    if not bare_title:
+        raise ValueError("작업 제목은 필수입니다.")
+
+    data = load(path)
+    if data is None:
+        return None
+    for project in data.get("projects", []):
+        for task in project.get("tasks", []):
+            if task.get("id") != task_id:
+                continue
+            task["prefix"] = prefix or None
+            task["title"] = _compose_title(prefix, bare_title)
+            task["detail"] = detail
+            save(data, path)
+            return task
+    return None
+
+
+def delete_task(task_id, path=TASKS_PATH):
+    """완료된 작업만 삭제한다. 삭제 여부를 bool로 반환한다."""
+    data = load(path)
+    if data is None:
+        return False
+
+    for project in data.get("projects", []):
+        for index, task in enumerate(project.get("tasks", [])):
+            if task.get("id") != task_id:
+                continue
+            if task.get("status") != "done":
+                return False
+            del project["tasks"][index]
+            save(data, path)
+            return True
+    return False
+
+
 def _next_seq(tasks, key):
     prefix = key.lower() + "-"
     seqs = [int(t["id"][len(prefix):]) for t in tasks
@@ -63,12 +153,12 @@ def _next_seq(tasks, key):
 
 
 def merge(new_projects, path=TASKS_PATH):
-    """daily에서 뽑은 새 목록을 기존 파일과 제목 기준으로 병합한다.
+    """외부에서 추출한 목록을 기존 파일과 작업 제목 기준으로 병합한다.
 
-    - 제목이 일치하면 기존 항목 유지 (id·status·done_at 보존, detail만 갱신)
-    - 새 목록에 없는 기존 항목: done이면 제거, 미완료면 유지
-    - 새 항목은 연번 id를 발급
-    - new_projects에 아예 없는 key(프로젝트)는 기존 그대로 보존 (삭제하지 않음)
+    - 제목이 같으면 기존 id/status/done_at을 보존하고 detail/prefix만 갱신
+    - 새 목록에 없는 기존 작업은 미완료일 때만 유지
+    - 새 작업에는 프로젝트별 일련번호 id 발급
+    - 입력에 없는 프로젝트는 통째로 유지
     """
     current = load(path) or {"updated_at": _now_iso(), "projects": []}
     current_by_key = {p["key"]: p["tasks"] for p in current["projects"]}
@@ -86,24 +176,27 @@ def merge(new_projects, path=TASKS_PATH):
             if title in existing_by_title:
                 kept = existing_by_title[title]
                 kept["detail"] = new_task.get("detail")
+                if "prefix" in new_task:
+                    kept["prefix"] = _clean_prefix(new_task.get("prefix")) or None
                 merged.append(kept)
             else:
                 merged.append({
                     "id": f"{key.lower()}-{_next_seq(existing + merged, key):03d}",
+                    "prefix": _clean_prefix(new_task.get("prefix")) or None,
                     "title": title,
                     "detail": new_task.get("detail"),
                     "status": new_task.get("status", "todo"),
                     "done_at": None,
                 })
 
-        for task in existing:  # 새 목록에 없는 기존 항목
+        for task in existing:
             if task["title"] not in used_titles and task["status"] != "done":
                 merged.append(task)
 
         merged_projects.append({"key": key, "tasks": merged})
 
     new_keys = {p["key"] for p in new_projects}
-    for project in current["projects"]:  # new_projects에 아예 없는 프로젝트는 통째로 보존
+    for project in current["projects"]:
         if project["key"] not in new_keys:
             merged_projects.append(project)
 

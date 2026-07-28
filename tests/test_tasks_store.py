@@ -1,6 +1,7 @@
-import json
 import os
 import sys
+
+import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import tasks_store
@@ -22,7 +23,7 @@ def make_data():
             {
                 "key": "Adapt",
                 "tasks": [
-                    {"id": "adapt-001", "title": "Meta 43건 점검", "detail": None,
+                    {"id": "adapt-001", "title": "Meta 점검", "detail": None,
                      "status": "done", "done_at": "2026-07-28T09:30:00+09:00"},
                 ],
             },
@@ -54,15 +55,69 @@ def test_toggle_marks_done_and_back(tmp_path):
     p = str(tmp_path / "tasks.json")
     tasks_store.save(make_data(), p)
 
-    t = tasks_store.toggle("bmw-001", p)
-    assert t["status"] == "done"
-    assert t["done_at"] is not None
+    task = tasks_store.toggle("bmw-001", p)
+    assert task["status"] == "done"
+    assert task["done_at"] is not None
 
-    t = tasks_store.toggle("bmw-001", p)          # 되돌리기
-    assert t["status"] == "waiting"               # 이전 상태 복원
-    assert t["done_at"] is None
-
+    task = tasks_store.toggle("bmw-001", p)
+    assert task["status"] == "waiting"
+    assert task["done_at"] is None
     assert tasks_store.toggle("no-such-id", p) is None
+
+
+def test_add_task_to_existing_and_new_project(tmp_path):
+    p = str(tmp_path / "tasks.json")
+    tasks_store.save(make_data(), p)
+
+    added = tasks_store.add_task(
+        "BMW", "새 작업", "상세 내용", p, prefix="Funnel Report"
+    )
+    assert added["id"] == "bmw-003"
+    assert added["prefix"] == "Funnel Report"
+    assert added["title"] == "Funnel Report_새 작업"
+    assert added["status"] == "todo"
+    assert added["detail"] == "상세 내용"
+
+    added = tasks_store.add_task("Personal", "개인 작업", path=p)
+    assert added["id"] == "personal-001"
+    data = tasks_store.load(p)
+    assert [project["key"] for project in data["projects"]] == [
+        "BMW", "Adapt", "Personal"
+    ]
+
+
+def test_add_task_requires_project_and_title(tmp_path):
+    p = str(tmp_path / "tasks.json")
+    with pytest.raises(ValueError):
+        tasks_store.add_task("", "제목", path=p)
+    with pytest.raises(ValueError):
+        tasks_store.add_task("BMW", " ", path=p, prefix="Funnel Report")
+
+
+def test_update_task_changes_prefix_title_and_detail(tmp_path):
+    p = str(tmp_path / "tasks.json")
+    tasks_store.save(make_data(), p)
+
+    updated = tasks_store.update_task(
+        "bmw-001", "Funnel Report", "주간 KPI 검증", "PDF까지 확인", p
+    )
+    assert updated["prefix"] == "Funnel Report"
+    assert updated["title"] == "Funnel Report_주간 KPI 검증"
+    assert updated["detail"] == "PDF까지 확인"
+    assert updated["status"] == "waiting"
+    assert tasks_store.update_task("missing", "A", "B", path=p) is None
+def test_delete_only_completed_task(tmp_path):
+    p = str(tmp_path / "tasks.json")
+    tasks_store.save(make_data(), p)
+
+    assert tasks_store.delete_task("bmw-001", p) is False
+    assert tasks_store.delete_task("adapt-001", p) is True
+    assert tasks_store.delete_task("no-such-id", p) is False
+
+    data = tasks_store.load(p)
+    adapt = next(project for project in data["projects"]
+                 if project["key"] == "Adapt")
+    assert adapt["tasks"] == []
 
 
 def test_merge_preserves_existing_and_adds_new(tmp_path):
@@ -77,25 +132,21 @@ def test_merge_preserves_existing_and_adds_new(tmp_path):
         {"key": "Adapt", "tasks": []},
     ], p)
 
-    bmw = next(pr for pr in result["projects"] if pr["key"] == "BMW")
-    by_title = {t["title"]: t for t in bmw["tasks"]}
-
-    # 제목 일치 → 기존 id·status 보존 (daily의 status로 덮지 않음)
+    bmw = next(project for project in result["projects"] if project["key"] == "BMW")
+    by_title = {task["title"]: task for task in bmw["tasks"]}
     assert by_title["히트맵 수령"]["id"] == "bmw-001"
     assert by_title["히트맵 수령"]["status"] == "waiting"
-    # 목록에 없는 미완료 항목은 유지
     assert "쿼리 전환" in by_title
-    # 신규 항목은 연번 발급
     assert by_title["새 작업"]["id"] == "bmw-003"
-    # done인데 새 목록에 없는 항목은 제거
-    adapt = next(pr for pr in result["projects"] if pr["key"] == "Adapt")
+
+    adapt = next(project for project in result["projects"]
+                 if project["key"] == "Adapt")
     assert adapt["tasks"] == []
 
 
 def test_merge_keeps_projects_missing_from_input(tmp_path):
     p = str(tmp_path / "tasks.json")
     data = make_data()
-    # Adapt에 미완료 항목을 하나 추가해 "project 자체가 통째로 보존"되는지 확인
     data["projects"][1]["tasks"].append(
         {"id": "adapt-002", "title": "미결 작업", "detail": None,
          "status": "todo", "done_at": None}
@@ -108,17 +159,14 @@ def test_merge_keeps_projects_missing_from_input(tmp_path):
         ]},
     ], p)
 
-    keys = [pr["key"] for pr in result["projects"]]
-    assert "Adapt" in keys
-
-    adapt = next(pr for pr in result["projects"] if pr["key"] == "Adapt")
-    titles = [t["title"] for t in adapt["tasks"]]
-    assert "미결 작업" in titles
-    assert "Meta 43건 점검" in titles
+    adapt = next(project for project in result["projects"]
+                 if project["key"] == "Adapt")
+    assert [task["title"] for task in adapt["tasks"]] == ["Meta 점검", "미결 작업"]
 
 
 def test_save_is_atomic_no_tmp_left(tmp_path):
     p = str(tmp_path / "tasks.json")
     tasks_store.save(make_data(), p)
-    leftovers = [f for f in os.listdir(tmp_path) if f != "tasks.json"]
+    leftovers = [filename for filename in os.listdir(tmp_path)
+                 if filename != "tasks.json"]
     assert leftovers == []

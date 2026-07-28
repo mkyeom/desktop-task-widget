@@ -1,16 +1,57 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tasks</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div id="titlebar">
-    <span id="title">📋 오늘의 작업</span>
-    <span id="updated"></span>
-  </div>
-  <div id="content"></div>
+  <header id="titlebar">
+    <div class="title-copy">
+      <span id="title">오늘의 작업</span>
+      <span id="summary">불러오는 중</span>
+    </div>
+    <div class="window-actions">
+      <span id="updated"></span>
+      <button id="close-window" class="window-button" type="button" aria-label="위젯 닫기">×</button>
+    </div>
+  </header>
+  <main>
+    <button id="show-add" type="button" aria-expanded="false">
+      <span aria-hidden="true">＋</span><span>새 작업</span>
+    </button>
+    <form id="task-form" hidden>
+      <div class="form-header">
+        <strong id="form-heading">새 작업</strong>
+        <span id="form-hint">업무 종류와 할 일을 구분해 주세요.</span>
+      </div>
+      <label for="project-input">프로젝트</label>
+      <input id="project-input" list="project-list" maxlength="30" autocomplete="off" required>
+      <datalist id="project-list"></datalist>
+
+      <label for="prefix-input">업무 종류</label>
+      <input id="prefix-input" list="prefix-list" maxlength="60"
+             placeholder="예: Funnel Report" autocomplete="off" required>
+      <datalist id="prefix-list"></datalist>
+
+      <label for="title-input">업무명</label>
+      <input id="title-input" maxlength="200" placeholder="해야 할 일을 입력하세요" required>
+
+      <label for="detail-input">상세 내용 <span class="optional">선택</span></label>
+      <textarea id="detail-input" maxlength="500" rows="2"
+                placeholder="기한, 다음 단계, 참고 사항"></textarea>
+
+      <div class="title-preview" id="title-preview" aria-live="polite"></div>
+      <div id="form-error" role="alert"></div>
+      <div class="form-actions">
+        <button id="cancel-form" type="button">취소</button>
+        <button id="save-task" class="primary" type="submit">추가</button>
+      </div>
+    </form>
+    <div id="content"></div>
+  </main>
+  <div id="toast" role="status" aria-live="polite"></div>
   <script src="app.js"></script>
 </body>
 </html>

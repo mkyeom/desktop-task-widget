@@ -1,4 +1,4 @@
-"""바탕화면 할일 위젯 — frameless pywebview 창."""
+﻿"""바탕화면 할 일 위젯 — frameless pywebview 창."""
 import json
 import os
 import sys
@@ -8,7 +8,7 @@ import time
 try:
     import webview
 except ImportError:
-    print("pywebview가 없습니다. 설치: "
+    print("pywebview가 없습니다. 설치 명령: "
           r"C:\Users\milvus\anaconda3\python.exe -m pip install pywebview")
     sys.exit(1)
 
@@ -16,7 +16,7 @@ import tasks_store
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(BASE_DIR, "data", "config.json")
-DEFAULT_GEOMETRY = {"x": None, "y": None, "width": 360, "height": 540}
+DEFAULT_GEOMETRY = {"x": None, "y": None, "width": 380, "height": 580}
 
 
 def load_geometry():
@@ -39,12 +39,32 @@ def save_geometry(window):
 
 
 class Api:
+    def __init__(self):
+        self.window = None
+
     def get_tasks(self):
         return tasks_store.load()
 
     def toggle_task(self, task_id):
         tasks_store.toggle(task_id)
         return tasks_store.load()
+
+    def add_task(self, project_key, prefix, title, detail=None):
+        tasks_store.add_task(project_key, title, detail, prefix=prefix)
+        return tasks_store.load()
+
+    def update_task(self, task_id, prefix, title, detail=None):
+        tasks_store.update_task(task_id, prefix, title, detail)
+        return tasks_store.load()
+
+    def delete_task(self, task_id):
+        tasks_store.delete_task(task_id)
+        return tasks_store.load()
+
+    def close_window(self):
+        if self.window is not None:
+            self.window.destroy()
+        return True
 
 
 def watch_tasks_file(window):
@@ -59,22 +79,24 @@ def watch_tasks_file(window):
             try:
                 window.evaluate_js("refresh()")
             except Exception:
-                pass  # 창 종료 직후 경합은 무시
+                pass
         time.sleep(2)
 
 
 def main():
     geometry = load_geometry()
+    api = Api()
     window = webview.create_window(
         "Tasks",
         url=os.path.join(BASE_DIR, "ui", "index.html"),
-        js_api=Api(),
+        js_api=api,
         frameless=True,
         easy_drag=True,
         x=geometry["x"], y=geometry["y"],
         width=geometry["width"], height=geometry["height"],
-        min_size=(260, 300),
+        min_size=(300, 360),
     )
+    api.window = window
     window.events.closing += lambda: save_geometry(window)
     threading.Thread(target=watch_tasks_file, args=(window,), daemon=True).start()
     webview.start()

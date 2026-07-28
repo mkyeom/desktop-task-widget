@@ -1,4 +1,6 @@
-﻿const DEFAULT_PREFIXES = [
+﻿const PREFERENCES_KEY = "task-widget-form-defaults";
+
+const DEFAULT_PREFIXES = [
   "Funnel Report", "Style Up", "Query Automation", "Settlement Autopilot",
   "Task Planner", "MCI Meta", "MCI Google", "Manual Upload",
 ];
@@ -23,6 +25,22 @@ let currentFilter = "active";
 
 function hasBridge() {
   return window.pywebview && window.pywebview.api;
+}
+
+function loadFormDefaults() {
+  try {
+    return JSON.parse(localStorage.getItem(PREFERENCES_KEY)) || {};
+  } catch (error) {
+    return {};
+  }
+}
+
+function saveFormDefaults(project, prefix) {
+  try {
+    localStorage.setItem(PREFERENCES_KEY, JSON.stringify({ project, prefix }));
+  } catch (error) {
+    // 저장소를 사용할 수 없어도 작업 추가는 계속 진행한다.
+  }
 }
 
 function titleParts(task) {
@@ -265,8 +283,11 @@ function updateOptions(data) {
 function openNewForm() {
   editingTaskId = null;
   const form = document.getElementById("task-form");
+  const defaults = loadFormDefaults();
   form.reset();
   document.getElementById("project-input").disabled = false;
+  document.getElementById("project-input").value = defaults.project || "";
+  document.getElementById("prefix-input").value = defaults.prefix || "";
   document.getElementById("form-heading").textContent = "새 작업";
   document.getElementById("form-hint").textContent = "업무 종류와 할 일을 구분해 주세요.";
   document.getElementById("save-task").textContent = "추가";
@@ -297,7 +318,14 @@ function setFormOpen(open) {
   document.getElementById("form-error").textContent = "";
   if (open) {
     form.scrollIntoView({ block: "start" });
-    (editingTaskId ? document.getElementById("prefix-input") : document.getElementById("project-input")).focus();
+    const fields = editingTaskId
+      ? [document.getElementById("prefix-input")]
+      : [
+          document.getElementById("project-input"),
+          document.getElementById("prefix-input"),
+          document.getElementById("title-input"),
+        ];
+    (fields.find((field) => !field.value.trim()) || fields[fields.length - 1]).focus();
   }
 }
 
@@ -361,7 +389,10 @@ document.getElementById("task-form").addEventListener("submit", async (event) =>
   const wasEditing = Boolean(editingTaskId);
   try {
     if (wasEditing) await updateTask(editingTaskId, prefix, title, detail);
-    else await addTask(project, prefix, title, detail);
+    else {
+      await addTask(project, prefix, title, detail);
+      saveFormDefaults(project, prefix);
+    }
     closeForm();
     showToast(wasEditing ? "작업을 수정했습니다." : "새 작업을 추가했습니다.");
   } catch (error) {

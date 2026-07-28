@@ -22,6 +22,7 @@ let latestData = null;
 let editingTaskId = null;
 let toastTimer = null;
 let currentFilter = "active";
+let searchQuery = "";
 
 function hasBridge() {
   return window.pywebview && window.pywebview.api;
@@ -77,9 +78,16 @@ function render(data) {
   updated.title = data.updated_at ? `마지막 변경 ${data.updated_at}` : "";
 
   for (const project of data.projects) {
-    const visibleTasks = (project.tasks || []).filter((task) =>
-      currentFilter === "done" ? task.status === "done" : task.status !== "done"
-    );
+    const visibleTasks = (project.tasks || []).filter((task) => {
+      const matchesStatus = currentFilter === "done"
+        ? task.status === "done"
+        : task.status !== "done";
+      const searchable = [task.prefix, task.title, task.detail]
+        .filter(Boolean)
+        .join(" ")
+        .toLocaleLowerCase("ko-KR");
+      return matchesStatus && searchable.includes(searchQuery);
+    });
     if (visibleTasks.length === 0) continue;
     const section = document.createElement("section");
     section.className = "project";
@@ -99,10 +107,13 @@ function render(data) {
     content.appendChild(section);
   }
 
-  if (!content.children.length) content.innerHTML = emptyState(currentFilter);
+  if (!content.children.length) content.innerHTML = emptyState(currentFilter, Boolean(searchQuery));
 }
 
-function emptyState(filter = "active") {
+function emptyState(filter = "active", searching = false) {
+  if (searching) {
+    return '<div class="empty-card"><strong>검색 결과가 없습니다.</strong><span>다른 업무명이나 상세 내용으로 찾아보세요.</span></div>';
+  }
   if (filter === "done") {
     return '<div class="empty-card"><strong>완료한 작업이 없습니다.</strong><span>작업을 끝내면 이곳에서 확인하고 삭제할 수 있습니다.</span></div>';
   }
@@ -383,6 +394,10 @@ function showToast(message, isError = false, undoAction = null) {
 }
 
 
+document.getElementById("task-search").addEventListener("input", (event) => {
+  searchQuery = event.target.value.trim().toLocaleLowerCase("ko-KR");
+  if (latestData) render(latestData);
+});
 document.getElementById("filters").addEventListener("click", (event) => {
   const button = event.target.closest("[data-filter]");
   if (!button) return;
@@ -403,7 +418,16 @@ document.getElementById("close-window").addEventListener("click", async () => {
   else window.close();
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !document.getElementById("task-form").hidden) closeForm();
+  const formOpen = !document.getElementById("task-form").hidden;
+  if (event.key === "Escape" && formOpen) closeForm();
+  if (event.key === "/" && !formOpen && document.activeElement !== document.getElementById("task-search")) {
+    event.preventDefault();
+    document.getElementById("task-search").focus();
+  }
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "n") {
+    event.preventDefault();
+    openNewForm();
+  }
 });
 document.getElementById("task-form").addEventListener("submit", async (event) => {
   event.preventDefault();
